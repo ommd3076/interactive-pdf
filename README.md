@@ -10,7 +10,7 @@
 **Interactive Editorial Data Visualization & Encrypted Local-First Dashboard**
 
 [![React 19](https://img.shields.io/badge/React-19.0.1-61DAFB?style=flat-square&logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-v4.3-38B2AC?style=flat-square&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Web Crypto API](https://img.shields.io/badge/Security-AES--256--GCM-22c55e?style=flat-square)](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API)
 [![Cloudflare Workers](https://img.shields.io/badge/Edge-Cloudflare%20KV-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
@@ -136,11 +136,15 @@ The edge sync worker (`cloudflare/worker.ts`) provides high-efficiency KV synchr
 - **ETag Deduplication:** Computes the SHA-256 hash of inbound envelopes. Payloads identical to the active version bypass KV write calls, conserving free-tier quotas.
 - **Cache Optimization:** Supports `If-None-Match` HTTP headers, returning `304 Not Modified` when local and remote digests match.
 
+The Worker config is in `cloudflare/wrangler.toml`, which is not at the repository root, so pass `--config` to Wrangler. Wrangler is not listed in `package.json`; `npx` fetches it.
+
 ```bash
-# Cloudflare Worker deployment
-wrangler kv namespace create MERIDIAN_VAULT
-wrangler secret put SYNC_TOKEN
-wrangler deploy
+# Create the KV namespace, then put the returned id into cloudflare/wrangler.toml
+npx wrangler kv namespace create MERIDIAN_VAULT
+
+# Set the sync secret and deploy the Worker
+npx wrangler secret put SYNC_TOKEN --config cloudflare/wrangler.toml
+npx wrangler deploy --config cloudflare/wrangler.toml
 ```
 
 ---
@@ -203,7 +207,7 @@ interactive-pdf/
 │   └── main.tsx                    # Client entrypoint
 ├── index.html                      # HTML shell
 ├── package.json                    # Dependencies & scripts
-├── server.ts                       # Express dev proxy server
+├── server.ts                       # Express server: Vite middleware in development, dist/ in production
 ├── tsconfig.json                   # TypeScript config
 └── vite.config.ts                  # Vite build config
 ```
