@@ -140,20 +140,15 @@ export function computeAnalyticsSummary(
   });
 
   const totalReaders = monthlySeries.reduce((sum, pt) => sum + pt.readers, 0);
+  const timeframeReadersFor = (rec: PublicationRecord) =>
+    indices.reduce((s, idx) => s + (rec.monthlyTrend[idx] ?? Math.round(rec.readers / 12)), 0);
+  const weightDenom = Math.max(1, totalReaders);
   const weightedDelta =
-    filtered.reduce((sum, r) => sum + r.engagementDelta * r.readers, 0) /
-    Math.max(
-      1,
-      filtered.reduce((sum, r) => sum + r.readers, 0)
-    );
+    filtered.reduce((sum, r) => sum + r.engagementDelta * timeframeReadersFor(r), 0) / weightDenom;
   const medianDwellSeconds = weightedMedian(filtered.map((r) => r.dwellSeconds));
   const returningRatePct = Number(
     (
-      filtered.reduce((sum, r) => sum + r.returningPct * r.readers, 0) /
-      Math.max(
-        1,
-        filtered.reduce((sum, r) => sum + r.readers, 0)
-      )
+      filtered.reduce((sum, r) => sum + r.returningPct * timeframeReadersFor(r), 0) / weightDenom
     ).toFixed(1)
   );
   const avgCompletionPct = Number(
@@ -280,7 +275,11 @@ export function formatCompactNumber(value: number): string {
 }
 
 function escapeCsvCell(value: string | number): string {
-  const str = String(value);
+  let str = String(value);
+  // Neutralize spreadsheet formula injection on string cells without altering numeric values.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
