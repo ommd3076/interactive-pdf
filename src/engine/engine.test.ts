@@ -79,9 +79,65 @@ test('Analytics filtering, sorting, aggregation, and RFC-4180 CSV export are det
     {
       ...SEED_RECORDS[0],
       title: 'Title, with "quotes"',
+      notes: '=SUM(A1:A2)',
+      engagementDelta: -3.5,
     },
   ]);
   assert.ok(csv.includes('"Title, with ""quotes"""'));
+  assert.ok(csv.includes("'=SUM(A1:A2)"));
+  assert.ok(csv.includes(',-3.5,'));
+});
+
+test('decryptVaultPayload rejects malformed PBKDF2 iteration counts and non-string fields', async () => {
+  const malformedIterations: EncryptedEnvelope = {
+    version: 1,
+    alg: 'AES-256-GCM',
+    kdf: 'PBKDF2-SHA256',
+    iterations: 999_999_999,
+    salt: 'AAAA',
+    iv: 'BBBB',
+    ciphertext: 'CCCC',
+    checksum: '',
+    updatedAt: '2026-01-01T00:00:00Z',
+    updatedBy: 'test@example.org',
+  };
+  await assert.rejects(() => decryptVaultPayload(malformedIterations, 'pw'), /invalid PBKDF2 iteration count/);
+  await assert.rejects(
+    () =>
+      decryptVaultPayload(
+        { ...malformedIterations, iterations: 120_000, iv: 123 as unknown as string },
+        'pw'
+      ),
+    /Malformed encrypted vault envelope/
+  );
+});
+
+test('Timeframe-weighted KPIs stay consistent with active monthly series', () => {
+  const recA = {
+    ...SEED_RECORDS[0],
+    id: 'tf-a',
+    readers: 1200,
+    returningPct: 10,
+    engagementDelta: 5,
+    monthlyTrend: [100, 100, 100, 100, 100, 100, 100, 100, 100, 0, 0, 0],
+  };
+  const recB = {
+    ...SEED_RECORDS[0],
+    id: 'tf-b',
+    readers: 300,
+    returningPct: 90,
+    engagementDelta: 40,
+    monthlyTrend: [0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 100, 100],
+  };
+  const q4 = computeAnalyticsSummary([recA, recB], {
+    region: 'All',
+    channel: 'All',
+    timeframe: 'Q4',
+    search: '',
+  });
+  assert.equal(q4.totalReaders, 300);
+  assert.equal(q4.returningRatePct, 90);
+  assert.equal(q4.readersDeltaPct, 40);
 });
 
 test('Headless MeridianEngine supports CRUD, RBAC gating, LRU caching, offline queue, and KV write coalescing', async () => {

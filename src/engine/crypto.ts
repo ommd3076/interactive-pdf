@@ -166,15 +166,29 @@ export async function decryptVaultPayload<T>(
   envelope: EncryptedEnvelope,
   passphrase: string
 ): Promise<T> {
-  if (!envelope || envelope.alg !== 'AES-256-GCM' || !envelope.iv || !envelope.salt || !envelope.ciphertext) {
+  if (
+    !envelope ||
+    envelope.alg !== 'AES-256-GCM' ||
+    typeof envelope.iv !== 'string' ||
+    !envelope.iv ||
+    typeof envelope.salt !== 'string' ||
+    !envelope.salt ||
+    typeof envelope.ciphertext !== 'string' ||
+    !envelope.ciphertext
+  ) {
     throw new Error('Malformed encrypted vault envelope');
+  }
+
+  const iterations = envelope.iterations ?? PBKDF2_ITERATIONS;
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > 5_000_000) {
+    throw new Error('Malformed encrypted vault envelope: invalid PBKDF2 iteration count');
   }
 
   const subtle = getSubtle();
   const salt = fromBase64(envelope.salt);
   const iv = fromBase64(envelope.iv);
   const ciphertext = fromBase64(envelope.ciphertext);
-  const key = await deriveAesKey(passphrase, salt, envelope.iterations || PBKDF2_ITERATIONS);
+  const key = await deriveAesKey(passphrase, salt, iterations);
 
   let decryptedBuffer: ArrayBuffer;
   try {

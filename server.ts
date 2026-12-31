@@ -73,6 +73,17 @@ function sanitizeSegment(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 64);
 }
 
+function ifNoneMatchMatches(headerValue: string | string[] | undefined, etag: string): boolean {
+  if (!headerValue) return false;
+  const raw = Array.isArray(headerValue) ? headerValue.join(',') : headerValue;
+  const normalizedTarget = etag.replace(/^W\//, '').trim();
+  return raw.split(',').some((candidate) => {
+    const trimmed = candidate.trim();
+    if (trimmed === '*') return true;
+    return trimmed.replace(/^W\//, '') === normalizedTarget;
+  });
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '512kb' }));
@@ -164,7 +175,7 @@ async function startServer() {
     }
 
     const ifNoneMatch = req.headers['if-none-match'];
-    if (ifNoneMatch && ifNoneMatch === entry.etag) {
+    if (ifNoneMatchMatches(ifNoneMatch, entry.etag)) {
       res.setHeader('ETag', entry.etag);
       res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
       res.status(304).end();
@@ -205,8 +216,15 @@ async function startServer() {
     }
 
     const envelope = req.body?.envelope;
-    if (!envelope || typeof envelope !== 'object' || !envelope.ciphertext || !envelope.iv) {
-      res.status(400).json({ error: 'Payload must contain an encrypted envelope with iv and ciphertext' });
+    if (
+      !envelope ||
+      typeof envelope !== 'object' ||
+      typeof envelope.ciphertext !== 'string' ||
+      !envelope.ciphertext ||
+      typeof envelope.iv !== 'string' ||
+      !envelope.iv
+    ) {
+      res.status(400).json({ error: 'Payload must contain an encrypted envelope with string iv and ciphertext' });
       return;
     }
 
@@ -285,6 +303,10 @@ async function startServer() {
   app.delete('/api/kv/:namespace/:key', (req, res) => {
     const namespace = sanitizeSegment(req.params.namespace);
     const key = sanitizeSegment(req.params.key);
+    if (!namespace || !key) {
+      res.status(400).json({ error: 'Invalid namespace or key' });
+      return;
+    }
     const composite = `${namespace}:${key}`;
     const existed = Boolean(kvStore.entries[composite]);
     if (existed) {
